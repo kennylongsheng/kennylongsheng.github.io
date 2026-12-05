@@ -294,6 +294,28 @@ def verify(output, baseurl=''):
     for path, page in pages.items():
         assert not is_retired_post(path.relative_to(output).as_posix()), path
         assert not any(is_retired_post(link) for link in page.links), path
+    personal_path = output / 'Melbourne/index.html'
+    personal = pages[personal_path]
+    assert personal.lang == 'en' and not personal.alternates, 'Standalone personal page has no translated career layout'
+    assert not personal.primary_links, 'Personal page must not inherit career navigation'
+    robots = one([node for node in personal.root.find('meta')
+                  if node.attrs.get('name', '').lower() == 'robots'], 'Personal-page robots metadata')
+    assert 'noindex' in robots.attrs.get('content', '').lower(), 'Unlisted personal page must discourage indexing'
+    for day in range(1, 9):
+        assert 'day-' + str(day) in personal.ids, 'Personal itinerary day anchor'
+    personal_route = baseurl + '/Melbourne/'
+    for path, page in pages.items():
+        if path == personal_path:
+            continue
+        route = '/' + path.relative_to(output).as_posix()
+        if route.endswith('/index.html'):
+            route = route[:-10]
+        for link in page.links:
+            resolved = urlsplit(urljoin('https://kennylongsheng.github.io' + baseurl + route, link))
+            assert not (resolved.netloc == 'kennylongsheng.github.io'
+                        and resolved.path.rstrip('/') == personal_route.rstrip('/')), (path, 'Personal page exposed by a career-site link')
+    for xml in output.rglob('*.xml'):
+        assert personal_route not in xml.read_text(), (xml, 'Personal page exposed in feed/sitemap')
     feed = ET.parse(output / 'feed.xml')
     ns = {'atom': 'http://www.w3.org/2005/Atom'}
     feed_links = [link.attrib.get('href', '') for link in feed.findall('.//atom:entry/atom:link', ns)]
